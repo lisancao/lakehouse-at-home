@@ -292,6 +292,15 @@ jobs:
 
       - name: Run Spark Pi example (local mode)
         run: |
+          # On the ubuntu-26.04 image, the implicit pull in `docker run` fails to
+          # extract a layer of this image ("failed to Lchown ... libLLVM-11.so.1"),
+          # while an explicit pull in the containers job succeeds. Pull first and
+          # retry the pull.
+          for attempt in 1 2 3; do
+            docker pull -q apache/spark:4.1.0-scala2.13-java21-python3-r-ubuntu && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 15
+          done
           docker run --rm \
             apache/spark:4.1.0-scala2.13-java21-python3-r-ubuntu \
             /opt/spark/bin/spark-submit \
