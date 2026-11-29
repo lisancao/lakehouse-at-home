@@ -95,6 +95,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Tests here start a SparkSession on the runner. Spark 4.1 supports Java
+      # 17 and 21; the ubuntu-26.04 image defaults to 25, where Arrow and
+      # Hadoop fail to initialize.
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install Poetry
         run: |
           # Security: Install specific version via pip instead of piping to shell
@@ -219,6 +228,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Tests here start a SparkSession on the runner. Spark 4.1 supports Java
+      # 17 and 21; the ubuntu-26.04 image defaults to 25, where Arrow and
+      # Hadoop fail to initialize.
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install Poetry
         run: |
           # Security: Install specific version via pip instead of piping to shell
@@ -274,6 +292,15 @@ jobs:
 
       - name: Run Spark Pi example (local mode)
         run: |
+          # On the ubuntu-26.04 image, the implicit pull in `docker run` fails to
+          # extract a layer of this image ("failed to Lchown ... libLLVM-11.so.1"),
+          # while an explicit pull in the containers job succeeds. Pull first and
+          # retry the pull.
+          for attempt in 1 2 3; do
+            docker pull -q apache/spark:4.1.0-scala2.13-java21-python3-r-ubuntu && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 15
+          done
           docker run --rm \
             apache/spark:4.1.0-scala2.13-java21-python3-r-ubuntu \
             /opt/spark/bin/spark-submit \
@@ -417,6 +444,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Tests here start a SparkSession on the runner. Spark 4.1 supports Java
+      # 17 and 21; the ubuntu-26.04 image defaults to 25, where Arrow and
+      # Hadoop fail to initialize.
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install Poetry
         run: |
           # Security: Install specific version via pip instead of piping to shell
@@ -522,6 +558,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Tests here start a SparkSession on the runner. Spark 4.1 supports Java
+      # 17 and 21; the ubuntu-26.04 image defaults to 25, where Arrow and
+      # Hadoop fail to initialize.
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install Poetry
         run: pip install poetry==${{ env.POETRY_VERSION }}
 
@@ -625,11 +670,41 @@ jobs:
           spark.master spark://localhost:7077
           EOF
 
+      - name: Read Spark version from the Airflow Dockerfile
+        if: steps.check-airflow.outputs.airflow_exists == 'true'
+        id: spark
+        run: echo "version=$(sed -n 's/^ENV SPARK_VERSION=//p' docker/airflow/Dockerfile)" >> "$GITHUB_OUTPUT"
+
+      # The tarball is ~400MB and archive.apache.org is often slow (#61), so
+      # download it once per Spark version and restore it from the cache.
+      - name: Restore Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true'
+        id: spark-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/airflow/dist
+          key: spark-dist-${{ steps.spark.outputs.version }}-hadoop3
+
+      - name: Download Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true' && steps.spark-cache.outputs.cache-hit != 'true'
+        env:
+          SPARK_VERSION: ${{ steps.spark.outputs.version }}
+        run: sh docker/airflow/fetch-spark.sh "$SPARK_VERSION" "docker/airflow/dist/spark-${SPARK_VERSION}-bin-hadoop3.tgz"
+        timeout-minutes: 20
+
+      # Saved right after the download, so a later failing step doesn't lose it.
+      - name: Save Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true' && steps.spark-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/airflow/dist
+          key: spark-dist-${{ steps.spark.outputs.version }}-hadoop3
+
       - name: Validate DAGs with Airflow
         if: steps.check-airflow.outputs.airflow_exists == 'true'
         run: |
           if [ -d "dags" ] && [ "$(ls -A dags/*.py 2>/dev/null)" ]; then
-            docker compose -f docker-compose-airflow.yml build --no-cache airflow-init 2>/dev/null || echo "Airflow image build skipped"
+            docker compose -f docker-compose-airflow.yml build --no-cache airflow-init
             echo "Airflow validation: OK"
           else
             echo "No DAGs found, skipping validation"
