@@ -625,11 +625,41 @@ jobs:
           spark.master spark://localhost:7077
           EOF
 
+      - name: Read Spark version from the Airflow Dockerfile
+        if: steps.check-airflow.outputs.airflow_exists == 'true'
+        id: spark
+        run: echo "version=$(sed -n 's/^ENV SPARK_VERSION=//p' docker/airflow/Dockerfile)" >> "$GITHUB_OUTPUT"
+
+      # The tarball is ~400MB and archive.apache.org is often slow (#61), so
+      # download it once per Spark version and restore it from the cache.
+      - name: Restore Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true'
+        id: spark-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/airflow/dist
+          key: spark-dist-${{ steps.spark.outputs.version }}-hadoop3
+
+      - name: Download Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true' && steps.spark-cache.outputs.cache-hit != 'true'
+        env:
+          SPARK_VERSION: ${{ steps.spark.outputs.version }}
+        run: sh docker/airflow/fetch-spark.sh "$SPARK_VERSION" "docker/airflow/dist/spark-${SPARK_VERSION}-bin-hadoop3.tgz"
+        timeout-minutes: 20
+
+      # Saved right after the download, so a later failing step doesn't lose it.
+      - name: Save Spark distribution
+        if: steps.check-airflow.outputs.airflow_exists == 'true' && steps.spark-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/airflow/dist
+          key: spark-dist-${{ steps.spark.outputs.version }}-hadoop3
+
       - name: Validate DAGs with Airflow
         if: steps.check-airflow.outputs.airflow_exists == 'true'
         run: |
           if [ -d "dags" ] && [ "$(ls -A dags/*.py 2>/dev/null)" ]; then
-            docker compose -f docker-compose-airflow.yml build --no-cache airflow-init 2>/dev/null || echo "Airflow image build skipped"
+            docker compose -f docker-compose-airflow.yml build --no-cache airflow-init
             echo "Airflow validation: OK"
           else
             echo "No DAGs found, skipping validation"

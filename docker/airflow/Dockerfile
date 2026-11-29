@@ -15,12 +15,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 
-# Download and install Spark (for spark-submit)
+# Install Spark (for spark-submit). CI restores the tarball into
+# docker/airflow/dist/ from its cache; otherwise fetch-spark.sh downloads it.
 ENV SPARK_VERSION=4.1.0
 ENV SPARK_HOME=/opt/spark
-RUN curl -fsSL --retry 3 --retry-delay 15 --connect-timeout 30 --max-time 1500 \
-    "https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz" \
-    | tar -xz -C /opt/ \
+RUN --mount=type=bind,source=docker/airflow,target=/tmp/spark-build \
+    tgz="/tmp/spark-build/dist/spark-${SPARK_VERSION}-bin-hadoop3.tgz"; \
+    if [ ! -f "$tgz" ]; then \
+        tgz=/tmp/spark.tgz && sh /tmp/spark-build/fetch-spark.sh "${SPARK_VERSION}" "$tgz"; \
+    fi \
+    && tar -xzf "$tgz" -C /opt/ \
+    && rm -f /tmp/spark.tgz \
     && mv /opt/spark-${SPARK_VERSION}-bin-hadoop3 ${SPARK_HOME} \
     && chown -R airflow:root ${SPARK_HOME}
 

@@ -97,3 +97,7 @@ terraform-databricks/terraform.tfvars
 
 # Editor/manual backups
 *.bak-*
+
+# Spark tarball restored by CI (see docker/airflow/fetch-spark.sh)
+docker/airflow/dist/*
+!docker/airflow/dist/.gitkeep
