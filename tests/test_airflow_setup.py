@@ -42,7 +42,12 @@ class TestAirflowDockerSetup:
             config = yaml.safe_load(f)
 
         services = config.get("services", {})
-        required_services = ["airflow-webserver", "airflow-scheduler", "airflow-init"]
+        required_services = [
+            "airflow-webserver",
+            "airflow-scheduler",
+            "airflow-dag-processor",
+            "airflow-init",
+        ]
 
         for service in required_services:
             assert service in services, f"Missing required service: {service}"

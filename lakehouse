@@ -516,6 +516,7 @@ cmd_status_human() {
     check_container "airflow-webserver" && check_service airflow 8085 "Airflow UI" || true
     check_container "airflow-scheduler" || true
     check_container "airflow-triggerer" || true
+    check_container "airflow-dag-processor" || true
 
     echo -e "\n${YELLOW}Ports:${NC}"
     echo "  PostgreSQL:       5432"
@@ -789,8 +790,11 @@ cmd_logs() {
         airflow-triggerer)
             docker logs -f airflow-triggerer
             ;;
+        airflow-dag-processor)
+            docker logs -f airflow-dag-processor
+            ;;
         *)
-            echo "Usage: lakehouse logs [spark-master|spark-worker|kafka|zookeeper|unity-catalog|airflow-webserver|airflow-scheduler] [--version 4.0|4.1]"
+            echo "Usage: lakehouse logs [spark-master|spark-worker|kafka|zookeeper|unity-catalog|airflow-webserver|airflow-scheduler|airflow-triggerer|airflow-dag-processor] [--version 4.0|4.1]"
             exit 1
             ;;
     esac

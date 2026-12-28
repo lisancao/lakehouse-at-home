@@ -252,6 +252,7 @@ The CLI reads from `.env`:
 ./lakehouse logs airflow-webserver
 ./lakehouse logs airflow-scheduler
 ./lakehouse logs airflow-triggerer
+./lakehouse logs airflow-dag-processor
 
 # Trigger a DAG manually
 docker exec airflow-webserver airflow dags trigger lakehouse_medallion_pipeline

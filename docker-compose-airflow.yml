@@ -101,3 +101,16 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+
+  # Airflow 3.x parses Dags in a separate process; without it Dags never reach the UI.
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: airflow-dag-processor
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
