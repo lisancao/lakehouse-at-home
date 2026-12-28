@@ -153,6 +153,7 @@ docker exec airflow-webserver airflow dags trigger iceberg_compact_on_demand \
 ./lakehouse logs airflow-webserver
 ./lakehouse logs airflow-scheduler
 ./lakehouse logs airflow-triggerer
+./lakehouse logs airflow-dag-processor
 
 # Check status
 ./lakehouse status
